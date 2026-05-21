@@ -1,0 +1,763 @@
+<!--
+  MTG Break Analyzer — WordPress Embed
+
+  Paste this into a Custom HTML block on any WordPress page.
+  Replace YOUR_API_URL below with your deployed API URL, e.g.:
+    https://mtg-break-analyzer.onrender.com
+-->
+
+<div id="mtg-break-analyzer">
+  <style>
+    #mtg-break-analyzer {
+      max-width: 640px;
+      margin: 0 auto;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    /* Builder */
+    #mtg-break-analyzer .builder {
+      background: #f8f8fc;
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid #e0e0e8;
+    }
+    #mtg-break-analyzer .builder-title {
+      font-weight: 700; font-size: 1em; color: #333;
+      margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    #mtg-break-analyzer .builder-title span:last-child {
+      font-size: 0.75em; color: #999; font-weight: 400;
+    }
+
+    /* Recent sets */
+    #mtg-break-analyzer .recent-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
+    }
+    #mtg-break-analyzer .recent-bar:empty { display: none; }
+    #mtg-break-analyzer .recent-chip {
+      display: flex; align-items: center; gap: 5px;
+      background: #f0eeff;
+      border: 1px solid #d8d4f0;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78em;
+      color: #6c63ff;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    #mtg-break-analyzer .recent-chip:hover { background: #e4e0ff; }
+    #mtg-break-analyzer .recent-chip img { width: 14px; height: 14px; }
+
+    /* Entries */
+    #mtg-break-analyzer .entries {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    #mtg-break-analyzer .entry {
+      display: flex; gap: 8px; align-items: flex-start;
+      background: #fff;
+      border-radius: 8px;
+      padding: 10px;
+      border: 1px solid #e0e0e8;
+    }
+
+    /* Set search */
+    #mtg-break-analyzer .set-select-wrap {
+      flex: 1; position: relative;
+    }
+    #mtg-break-analyzer .set-search {
+      width: 100%;
+      padding: 8px 12px;
+      background: #fff;
+      border: 1px solid #d0d0d8;
+      border-radius: 6px;
+      color: #333;
+      font-size: 0.9em;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    #mtg-break-analyzer .set-search:focus { border-color: #6c63ff; }
+    #mtg-break-analyzer .set-search::placeholder { color: #aaa; }
+    #mtg-break-analyzer .set-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%; left: 0; right: 0;
+      background: #fff;
+      border: 1px solid #d0d0d8;
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      z-index: 100;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+    }
+    #mtg-break-analyzer .set-dropdown.open { display: block; }
+    #mtg-break-analyzer .set-option {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      transition: background 0.1s;
+      font-size: 0.85em;
+    }
+    #mtg-break-analyzer .set-option:hover,
+    #mtg-break-analyzer .set-option.highlight { background: #f0eeff; }
+    #mtg-break-analyzer .set-option img { width: 18px; height: 18px; flex-shrink: 0; }
+    #mtg-break-analyzer .set-option .name { color: #333; flex: 1; }
+    #mtg-break-analyzer .set-option .code { color: #999; font-size: 0.85em; }
+    #mtg-break-analyzer .set-option .year { color: #bbb; font-size: 0.8em; }
+
+    /* Count picker */
+    #mtg-break-analyzer .count-picker {
+      display: flex; align-items: center;
+      background: #fff;
+      border: 1px solid #d0d0d8;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    #mtg-break-analyzer .count-btn {
+      width: 30px; height: 36px;
+      background: none; border: none;
+      color: #888; font-size: 1.1em;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s;
+    }
+    #mtg-break-analyzer .count-btn:hover { background: #f0eeff; color: #6c63ff; }
+    #mtg-break-analyzer .count-val {
+      width: 36px; text-align: center;
+      font-weight: 700; font-size: 0.95em;
+      color: #333;
+      background: none; border: none;
+      border-left: 1px solid #d0d0d8;
+      border-right: 1px solid #d0d0d8;
+      padding: 0;
+      -moz-appearance: textfield;
+    }
+    #mtg-break-analyzer .count-val::-webkit-outer-spin-button,
+    #mtg-break-analyzer .count-val::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    /* Type select */
+    #mtg-break-analyzer .type-select {
+      padding: 8px 10px;
+      background: #fff;
+      border: 1px solid #d0d0d8;
+      border-radius: 6px;
+      color: #333;
+      font-size: 0.85em;
+      cursor: pointer;
+      outline: none;
+    }
+    #mtg-break-analyzer .type-select:focus { border-color: #6c63ff; }
+
+    /* Pack price */
+    #mtg-break-analyzer .price-wrap {
+      position: relative; display: flex; align-items: center;
+    }
+    #mtg-break-analyzer .price-wrap::before {
+      content: '$'; position: absolute; left: 8px;
+      color: #999; font-size: 0.85em; z-index: 1; pointer-events: none;
+    }
+    #mtg-break-analyzer .price-input {
+      width: 72px; padding: 8px 8px 8px 18px;
+      background: #fff; border: 1px solid #d0d0d8; border-radius: 6px;
+      color: #333; font-size: 0.85em; outline: none;
+      -moz-appearance: textfield;
+    }
+    #mtg-break-analyzer .price-input:focus { border-color: #6c63ff; }
+    #mtg-break-analyzer .price-input::-webkit-outer-spin-button,
+    #mtg-break-analyzer .price-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    /* Spot cost */
+    #mtg-break-analyzer .spot-cost-section {
+      margin-top: 14px; display: flex; align-items: center; gap: 10px; justify-content: center;
+    }
+    #mtg-break-analyzer .spot-cost-label { font-size: 0.85em; color: #888; }
+    #mtg-break-analyzer .spot-cost-wrap {
+      position: relative; display: flex; align-items: center;
+    }
+    #mtg-break-analyzer .spot-cost-wrap::before {
+      content: '$'; position: absolute; left: 10px;
+      color: #999; font-size: 0.9em; z-index: 1; pointer-events: none;
+    }
+    #mtg-break-analyzer .spot-cost-input {
+      width: 90px; padding: 8px 10px 8px 22px;
+      background: #fff; border: 1px solid #d0d0d8; border-radius: 6px;
+      color: #333; font-size: 0.95em; font-weight: 600; outline: none;
+      -moz-appearance: textfield;
+    }
+    #mtg-break-analyzer .spot-cost-input:focus { border-color: #6c63ff; }
+    #mtg-break-analyzer .spot-cost-input::-webkit-outer-spin-button,
+    #mtg-break-analyzer .spot-cost-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    /* Remove */
+    #mtg-break-analyzer .remove-btn {
+      width: 30px; height: 36px;
+      background: none; border: none;
+      color: #bbb; font-size: 1.1em;
+      cursor: pointer;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+    #mtg-break-analyzer .remove-btn:hover { background: rgba(231,76,60,0.1); color: #e74c3c; }
+
+    /* Add */
+    #mtg-break-analyzer .add-btn {
+      margin-top: 10px;
+      padding: 8px 16px;
+      background: #f8f4ff;
+      border: 1px dashed #d8d4f0;
+      border-radius: 8px;
+      color: #6c63ff;
+      font-size: 0.85em;
+      cursor: pointer;
+      text-align: center;
+      transition: background 0.15s;
+      width: 100%;
+    }
+    #mtg-break-analyzer .add-btn:hover { background: #f0eeff; }
+
+    /* Submit */
+    #mtg-break-analyzer .submit-btn {
+      display: block;
+      margin: 18px auto 0;
+      padding: 12px 40px;
+      background: #6c63ff;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #mtg-break-analyzer .submit-btn:hover { background: #5a52d5; }
+    #mtg-break-analyzer .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
+
+    /* Progress */
+    #mtg-break-analyzer .processing { display: none; margin-top: 18px; }
+    #mtg-break-analyzer .processing.active { display: block; }
+    #mtg-break-analyzer .proc-bar-wrap {
+      background: #e8e8f0; border-radius: 6px; height: 26px;
+      overflow: hidden; position: relative;
+    }
+    #mtg-break-analyzer .proc-bar-fill {
+      background: linear-gradient(90deg, #6c63ff, #48c6ef);
+      height: 100%; width: 0%; transition: width 0.4s;
+      border-radius: 6px;
+    }
+    #mtg-break-analyzer .proc-bar-text {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.82em; color: #fff; font-weight: 600;
+    }
+    #mtg-break-analyzer .proc-detail {
+      margin-top: 6px; font-size: 0.82em; color: #999;
+      text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* Status */
+    #mtg-break-analyzer .status {
+      margin-top: 14px; text-align: center; color: #888;
+      min-height: 1.5em; font-size: 0.9em;
+    }
+    #mtg-break-analyzer .status.error { color: #d32f2f; }
+    #mtg-break-analyzer .status.success { color: #2e7d32; }
+
+    /* Set status */
+    #mtg-break-analyzer .set-status {
+      margin-top: 24px; padding: 12px 16px;
+      background: #f8f8fc; border-radius: 8px;
+      font-size: 0.82em; color: #888;
+      border: 1px solid #e0e0e8;
+    }
+    #mtg-break-analyzer .set-status-header {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    #mtg-break-analyzer .dot {
+      display: inline-block; width: 8px; height: 8px;
+      border-radius: 50%; margin-right: 6px;
+    }
+    #mtg-break-analyzer .dot.ok { background: #2ecc71; }
+    #mtg-break-analyzer .dot.err { background: #e74c3c; }
+    #mtg-break-analyzer .refresh-btn {
+      padding: 4px 10px; background: #eee;
+      border: none; border-radius: 5px;
+      color: #666; font-size: 0.85em; cursor: pointer;
+    }
+    #mtg-break-analyzer .refresh-btn:hover { background: #ddd; }
+  </style>
+
+  <div class="builder">
+    <div class="builder-title">
+      <span>Break Composition</span>
+      <span>Add sets to analyze</span>
+    </div>
+    <div class="recent-bar" id="mbaRecentBar"></div>
+    <div class="entries" id="mbaEntries"></div>
+    <div class="add-btn" id="mbaAddBtn">+ Add Set</div>
+  </div>
+
+  <div class="spot-cost-section">
+    <span class="spot-cost-label">Digit spot cost:</span>
+    <div class="spot-cost-wrap">
+      <input type="number" class="spot-cost-input" id="mbaSpotCost" placeholder="0.00" min="0" step="0.01">
+    </div>
+    <span class="spot-cost-label" style="color:#bbb">(optional — enables EV comparison)</span>
+    <div style="font-size:0.78em;color:#999;margin-top:6px;line-height:1.4">
+      Enter the cost per digit spot (1/10 of the break). Color break spots are automatically calculated at 2× this price (1/5 of the break).
+    </div>
+  </div>
+
+  <button class="submit-btn" id="mbaSubmitBtn" disabled>Analyze Break</button>
+
+  <div class="processing" id="mbaProcessing">
+    <div class="proc-bar-wrap">
+      <div class="proc-bar-fill" id="mbaProcFill"></div>
+      <div class="proc-bar-text" id="mbaProcText">Starting...</div>
+    </div>
+    <div class="proc-detail" id="mbaProcDetail"></div>
+  </div>
+
+  <div class="status" id="mbaStatus"></div>
+
+  <div class="set-status">
+    <div class="set-status-header">
+      <span id="mbaSetInfo">Loading set data...</span>
+      <button class="refresh-btn" id="mbaRefreshBtn">Refresh Sets</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  // ============================================================
+  // CHANGE THIS to your deployed API URL (no trailing slash)
+  const API_URL = 'https://mtg-break-analyzer.onrender.com';
+  // ============================================================
+
+  let allSets = [];
+  let entries = [];
+  let entryCounter = 0;
+
+  const entriesEl = document.getElementById('mbaEntries');
+  const submitBtn = document.getElementById('mbaSubmitBtn');
+  const statusEl = document.getElementById('mbaStatus');
+  const processing = document.getElementById('mbaProcessing');
+  const procFill = document.getElementById('mbaProcFill');
+  const procText = document.getElementById('mbaProcText');
+  const procDetail = document.getElementById('mbaProcDetail');
+  const recentBar = document.getElementById('mbaRecentBar');
+
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  // -- Load sets --
+  async function loadSets() {
+    try {
+      const res = await fetch(API_URL + '/api/sets');
+      allSets = await res.json();
+      addEntry();
+      updateSubmitState();
+    } catch(e) {
+      statusEl.textContent = 'Failed to load set data.';
+      statusEl.className = 'status error';
+    }
+  }
+
+  // -- Recent sets (localStorage) --
+  const RECENT_KEY = 'mtg_break_recent_sets';
+  function getRecentSets() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); }
+    catch { return []; }
+  }
+  function saveRecentSets(sets) {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(sets.slice(0, 5)));
+  }
+  function trackSetUsage(code) {
+    const s = allSets.find(x => x.code === code);
+    if (!s) return;
+    let recent = getRecentSets().filter(r => r.code !== code);
+    recent.unshift({ code: s.code, name: s.name, icon: s.icon_svg_uri });
+    saveRecentSets(recent);
+  }
+  function renderRecentBar() {
+    const recent = getRecentSets();
+    recentBar.innerHTML = '';
+    if (!recent.length) return;
+    recent.forEach(r => {
+      const chip = document.createElement('div');
+      chip.className = 'recent-chip';
+      const icon = r.icon ? `<img src="${r.icon}" alt="">` : '';
+      chip.innerHTML = `${icon}<span>${esc(r.name)}</span>`;
+      chip.addEventListener('click', () => addEntry(r.code));
+      recentBar.appendChild(chip);
+    });
+  }
+
+  // -- Default pack pricing --
+  const BASE_PACK_PRICES = { collector: 50, play: 6, set: 10, draft: 5 };
+  function getDefaultPackPrice(setData, productType) {
+    const base = BASE_PACK_PRICES[productType] || 5;
+    if (!setData) return base;
+    const name = (setData.name || '').toLowerCase();
+    const stype = setData.set_type || '';
+    if (stype === 'masters' || name.includes('masters')) return 100;
+    if (productType === 'collector') {
+      if (name.includes('fallout') || name.includes('final fantasy')) return 120;
+    }
+    return base;
+  }
+  function applyDefaultPrice(entry) {
+    const s = allSets.find(x => x.code === entry.set_code);
+    entry.pack_price = getDefaultPackPrice(s || null, entry.product_type);
+  }
+
+  // -- Entries --
+  function addEntry(presetCode) {
+    const id = ++entryCounter;
+    const entry = { id, set_code: presetCode || '', set_name: '', set_icon: '', count: 1, product_type: 'collector', pack_price: 0 };
+    if (presetCode) {
+      const s = allSets.find(x => x.code === presetCode);
+      if (s) { entry.set_name = s.name; entry.set_icon = s.icon_svg_uri; }
+      applyDefaultPrice(entry);
+    }
+    entries.push(entry);
+    renderEntries();
+    updateSubmitState();
+    if (!presetCode) {
+      const input = document.querySelector(`[data-entry-id="${id}"] .set-search`);
+      if (input) input.focus();
+    }
+  }
+
+  function removeEntry(id) {
+    entries = entries.filter(e => e.id !== id);
+    renderEntries();
+    updateSubmitState();
+  }
+
+  function updateSubmitState() {
+    submitBtn.disabled = !(entries.length > 0 && entries.every(e => e.set_code));
+  }
+
+  function renderEntries() {
+    entriesEl.innerHTML = '';
+    entries.forEach(entry => {
+      const div = document.createElement('div');
+      div.className = 'entry';
+      div.dataset.entryId = entry.id;
+
+      // Set selector
+      const setWrap = document.createElement('div');
+      setWrap.className = 'set-select-wrap';
+      const searchInput = document.createElement('input');
+      searchInput.type = 'text';
+      searchInput.className = 'set-search';
+      searchInput.placeholder = 'Search for a set...';
+      searchInput.value = entry.set_code ? `${entry.set_name} (${entry.set_code.toUpperCase()})` : '';
+      const dropdown = document.createElement('div');
+      dropdown.className = 'set-dropdown';
+      setWrap.appendChild(searchInput);
+      setWrap.appendChild(dropdown);
+      setupSetSearch(searchInput, dropdown, entry);
+
+      // Count picker
+      const countPicker = document.createElement('div');
+      countPicker.className = 'count-picker';
+      const minusBtn = document.createElement('button');
+      minusBtn.className = 'count-btn';
+      minusBtn.textContent = '\u2212';
+      minusBtn.type = 'button';
+      const countInput = document.createElement('input');
+      countInput.type = 'number';
+      countInput.className = 'count-val';
+      countInput.value = entry.count;
+      countInput.min = 1; countInput.max = 99;
+      const plusBtn = document.createElement('button');
+      plusBtn.className = 'count-btn';
+      plusBtn.textContent = '+';
+      plusBtn.type = 'button';
+      countPicker.appendChild(minusBtn);
+      countPicker.appendChild(countInput);
+      countPicker.appendChild(plusBtn);
+
+      minusBtn.addEventListener('click', () => {
+        entry.count = Math.max(1, entry.count - 1);
+        countInput.value = entry.count;
+      });
+      plusBtn.addEventListener('click', () => {
+        entry.count = Math.min(99, entry.count + 1);
+        countInput.value = entry.count;
+      });
+      countInput.addEventListener('change', () => {
+        entry.count = Math.max(1, Math.min(99, parseInt(countInput.value) || 1));
+        countInput.value = entry.count;
+      });
+
+      // Product type
+      const typeSelect = document.createElement('select');
+      typeSelect.className = 'type-select';
+      ['collector', 'play', 'set', 'draft'].forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t; opt.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+        if (t === entry.product_type) opt.selected = true;
+        typeSelect.appendChild(opt);
+      });
+      typeSelect.addEventListener('change', () => {
+        entry.product_type = typeSelect.value;
+        if (!entry._priceEdited) {
+          applyDefaultPrice(entry);
+          renderEntries();
+        }
+      });
+
+      // Pack price
+      const priceWrap = document.createElement('div');
+      priceWrap.className = 'price-wrap';
+      const priceInput = document.createElement('input');
+      priceInput.type = 'number';
+      priceInput.className = 'price-input';
+      priceInput.placeholder = '0.00';
+      priceInput.min = '0';
+      priceInput.step = '0.01';
+      priceInput.value = entry.pack_price || '';
+      priceInput.title = 'Price per pack';
+      priceInput.addEventListener('change', () => {
+        entry.pack_price = parseFloat(priceInput.value) || 0;
+        entry._priceEdited = true;
+      });
+      priceWrap.appendChild(priceInput);
+
+      // Remove
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'remove-btn';
+      removeBtn.type = 'button';
+      removeBtn.innerHTML = '&times;';
+      removeBtn.addEventListener('click', () => removeEntry(entry.id));
+
+      div.appendChild(setWrap);
+      div.appendChild(countPicker);
+      div.appendChild(typeSelect);
+      div.appendChild(priceWrap);
+      div.appendChild(removeBtn);
+      entriesEl.appendChild(div);
+    });
+  }
+
+  // -- Searchable dropdown --
+  function setupSetSearch(input, dropdown, entry) {
+    let highlightIdx = -1;
+    let filtered = [];
+
+    function renderDropdown(query) {
+      const q = query.toLowerCase().trim();
+      filtered = q
+        ? allSets.filter(s => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)).slice(0, 40)
+        : allSets.slice(0, 40);
+      highlightIdx = -1;
+      dropdown.innerHTML = '';
+      if (!filtered.length) {
+        dropdown.innerHTML = '<div style="padding:10px 12px;color:#aaa;font-size:0.85em">No sets found</div>';
+        dropdown.classList.add('open');
+        return;
+      }
+      filtered.forEach((s, i) => {
+        const opt = document.createElement('div');
+        opt.className = 'set-option';
+        const icon = s.icon_svg_uri ? `<img src="${s.icon_svg_uri}" alt="">` : '';
+        const year = s.released_at ? s.released_at.substring(0, 4) : '';
+        opt.innerHTML = `${icon}<span class="name">${esc(s.name)}</span><span class="code">${s.code.toUpperCase()}</span><span class="year">${year}</span>`;
+        opt.addEventListener('mousedown', e => { e.preventDefault(); selectSet(s, input, dropdown, entry); });
+        dropdown.appendChild(opt);
+      });
+      dropdown.classList.add('open');
+    }
+
+    input.addEventListener('focus', () => {
+      if (entry.set_code) input.select();
+      renderDropdown(entry.set_code ? '' : input.value);
+    });
+    input.addEventListener('input', () => {
+      entry.set_code = ''; entry.set_name = ''; entry.set_icon = '';
+      updateSubmitState();
+      renderDropdown(input.value);
+    });
+    input.addEventListener('keydown', e => {
+      const opts = dropdown.querySelectorAll('.set-option');
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        highlightIdx = Math.min(highlightIdx + 1, opts.length - 1);
+        opts.forEach((o, i) => o.classList.toggle('highlight', i === highlightIdx));
+        if (opts[highlightIdx]) opts[highlightIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        highlightIdx = Math.max(highlightIdx - 1, 0);
+        opts.forEach((o, i) => o.classList.toggle('highlight', i === highlightIdx));
+        if (opts[highlightIdx]) opts[highlightIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (highlightIdx >= 0 && filtered[highlightIdx]) selectSet(filtered[highlightIdx], input, dropdown, entry);
+      } else if (e.key === 'Escape') {
+        dropdown.classList.remove('open');
+        input.blur();
+      }
+    });
+    input.addEventListener('blur', () => { setTimeout(() => dropdown.classList.remove('open'), 150); });
+  }
+
+  function selectSet(s, input, dropdown, entry) {
+    entry.set_code = s.code;
+    entry.set_name = s.name;
+    entry.set_icon = s.icon_svg_uri;
+    input.value = `${s.name} (${s.code.toUpperCase()})`;
+    dropdown.classList.remove('open');
+    applyDefaultPrice(entry);
+    renderEntries();
+    updateSubmitState();
+  }
+
+  // -- Add button --
+  document.getElementById('mbaAddBtn').addEventListener('click', () => addEntry());
+
+  // -- Submit --
+  submitBtn.addEventListener('click', async () => {
+    const composition = entries
+      .filter(e => e.set_code)
+      .map(e => ({ set_code: e.set_code, count: e.count, product_type: e.product_type, pack_price: e.pack_price || 0, price_is_default: !e._priceEdited }));
+    if (!composition.length) return;
+
+    const spotCost = parseFloat(document.getElementById('mbaSpotCost').value) || 0;
+
+    composition.forEach(c => trackSetUsage(c.set_code));
+    renderRecentBar();
+
+    submitBtn.disabled = true;
+    statusEl.textContent = '';
+    statusEl.className = 'status';
+    processing.classList.add('active');
+    procFill.style.width = '0%';
+    procText.textContent = 'Starting analysis...';
+    procDetail.textContent = '';
+
+    let jobId;
+    try {
+      const res = await fetch(API_URL + '/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ composition, spot_cost: spotCost }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Request failed');
+      }
+      const data = await res.json();
+      jobId = data.job_id;
+      procText.textContent = `Fetching card data for ${data.sets} set(s)...`;
+    } catch(e) {
+      processing.classList.remove('active');
+      statusEl.textContent = e.message;
+      statusEl.className = 'status error';
+      submitBtn.disabled = false;
+      return;
+    }
+
+    try {
+      const evtSource = new EventSource(API_URL + `/api/analyze/${jobId}/progress`);
+
+      evtSource.addEventListener('progress', e => {
+        const d = JSON.parse(e.data);
+        if (d.phase === 'fetch') {
+          const pct = Math.round(((d.set_index) / d.sets_total) * 80);
+          procFill.style.width = pct + '%';
+          procText.textContent = `Fetching ${d.set_name}...`;
+          procDetail.textContent = d.message;
+        } else if (d.phase === 'analyze') {
+          procFill.style.width = '85%';
+          procText.textContent = d.message;
+          procDetail.textContent = '';
+        } else if (d.phase === 'generate') {
+          procFill.style.width = '95%';
+          procText.textContent = d.message;
+        }
+      });
+
+      evtSource.addEventListener('complete', e => {
+        evtSource.close();
+        const d = JSON.parse(e.data);
+        procFill.style.width = '100%';
+        procText.textContent = 'Done!';
+        procDetail.textContent = 'Opening report...';
+
+        const blob = new Blob([d.html], { type: 'text/html' });
+        window.open(URL.createObjectURL(blob), '_blank');
+
+        setTimeout(() => {
+          processing.classList.remove('active');
+          statusEl.textContent = 'Report opened in a new tab.';
+          statusEl.className = 'status success';
+          submitBtn.disabled = false;
+        }, 800);
+      });
+
+      evtSource.addEventListener('error_event', e => {
+        evtSource.close();
+        const d = JSON.parse(e.data);
+        processing.classList.remove('active');
+        statusEl.textContent = d.detail || 'Analysis failed';
+        statusEl.className = 'status error';
+        submitBtn.disabled = false;
+      });
+
+      evtSource.onerror = () => {
+        evtSource.close();
+        processing.classList.remove('active');
+        statusEl.textContent = 'Connection lost during processing.';
+        statusEl.className = 'status error';
+        submitBtn.disabled = false;
+      };
+    } catch(e) {
+      processing.classList.remove('active');
+      statusEl.textContent = e.message;
+      statusEl.className = 'status error';
+      submitBtn.disabled = false;
+    }
+  });
+
+  // -- Set status & refresh --
+  async function loadSetStatus() {
+    try {
+      const res = await fetch(API_URL + '/api/sets/status');
+      const data = await res.json();
+      const dot = data.cache_populated ? 'ok' : 'err';
+      document.getElementById('mbaSetInfo').innerHTML = data.cache_populated
+        ? `<span class="dot ${dot}"></span>${data.sets_loaded} sets synced`
+        : `<span class="dot ${dot}"></span>Set sync pending`;
+    } catch {
+      document.getElementById('mbaSetInfo').innerHTML = '<span class="dot err"></span>Could not reach API';
+    }
+  }
+
+  document.getElementById('mbaRefreshBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('mbaRefreshBtn');
+    btn.disabled = true; btn.textContent = 'Refreshing...';
+    try {
+      await fetch(API_URL + '/api/sets/refresh', { method: 'POST' });
+      const res = await fetch(API_URL + '/api/sets');
+      allSets = await res.json();
+      await loadSetStatus();
+    } finally {
+      btn.disabled = false; btn.textContent = 'Refresh Sets';
+    }
+  });
+
+  // -- Init --
+  renderRecentBar();
+  loadSets();
+  loadSetStatus();
+})();
+</script>
