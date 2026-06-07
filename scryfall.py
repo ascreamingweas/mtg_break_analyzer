@@ -107,6 +107,15 @@ def fetch_cards_for_set(set_code, on_progress=None):
             break
 
         for card in data.get("data", []):
+            # Skip cards not in the random booster pool (box toppers, promos).
+            if not card.get("booster", False):
+                continue
+            # Skip serialized cards even when booster:true — pull rate is
+            # 1-in-thousands rather than the standard rare/mythic slot rate,
+            # so the basic 1/(2R+M) model overstates them by orders of magnitude.
+            if "serialized" in (card.get("promo_types") or []):
+                continue
+
             # Use front face for DFCs
             face = card
             if "card_faces" in card and card.get("layout") in (

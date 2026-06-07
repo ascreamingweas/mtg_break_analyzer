@@ -21,7 +21,7 @@ from scryfall import (
     get_set_sync_status,
     clear_set_cache,
 )
-from analysis import analyze_digit_break, analyze_hybrid_break
+from analysis import analyze_digit_break, analyze_hybrid_break, analyze_dealing_break
 from report import generate_report_html
 
 app = FastAPI(title="MTG Break Analyzer")
@@ -155,6 +155,11 @@ async def api_analyze(req: AnalyzeRequest):
             job["progress"].append({"phase": "analyze", "message": "Running hybrid break analysis..."})
             hybrid_result = analyze_hybrid_break(composition)
 
+            job["progress"].append({"phase": "analyze", "message": "Running dealing-hits simulation..."})
+            dealing_result = analyze_dealing_break(
+                composition, spot_cost=job["spot_cost"], n_trials=10_000,
+            )
+
             # Phase 3: Generate report
             job["progress"].append({"phase": "generate", "message": "Generating report..."})
             html = generate_report_html(
@@ -163,6 +168,7 @@ async def api_analyze(req: AnalyzeRequest):
                 total_break_cost=job["total_break_cost"],
                 pack_prices=job["pack_prices"],
                 price_defaults=job["price_defaults"],
+                dealing_result=dealing_result,
             )
 
             job["result_html"] = html

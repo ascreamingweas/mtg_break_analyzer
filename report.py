@@ -158,7 +158,7 @@ def _top_hits_html(cards, n=3):
 
 def generate_report_html(digit_result, hybrid_result, composition,
                          spot_cost=0.0, total_break_cost=0.0, pack_prices=None,
-                         price_defaults=None):
+                         price_defaults=None, dealing_result=None):
     """Generate a self-contained HTML report for break analysis results.
 
     Args:
@@ -169,6 +169,7 @@ def generate_report_html(digit_result, hybrid_result, composition,
         total_break_cost: total cost of all packs in the break
         pack_prices: dict of set_code -> price per pack
         price_defaults: dict of set_code -> bool (True = default pricing)
+        dealing_result: output of analyze_dealing_break() (optional)
     """
     pack_prices = pack_prices or {}
     price_defaults = price_defaults or {}
@@ -196,10 +197,12 @@ def generate_report_html(digit_result, hybrid_result, composition,
     html = _build_head()
     html += _build_header(sets_info, total_packs, digit_result,
                           spot_cost, total_break_cost)
-    html += _build_tabs()
+    html += _build_tabs(include_dealing=dealing_result is not None)
     html += _build_digit_tab(digit_result, spot_cost)
     color_spot_cost = spot_cost * 2 if spot_cost > 0 else 0
     html += _build_hybrid_tab(hybrid_result, color_spot_cost)
+    if dealing_result is not None:
+        html += _build_dealing_tab(dealing_result, spot_cost)
     html += _build_footer()
     html += _build_scripts()
     html += "</body></html>"
@@ -651,12 +654,98 @@ body {
 }
 .report-footer a { color: #6c63ff; text-decoration: none; }
 
+/* Dealing Hits tab */
+.dealing-floor-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+.dealing-stat-card {
+    background: #16213e;
+    border: 1px solid #2a2a4a;
+    border-radius: 8px;
+    padding: 16px 20px;
+}
+.dealing-stat-title {
+    font-size: 0.8em;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+}
+.dealing-stat-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dealing-stat-row > div {
+    font-size: 1.05em;
+    font-weight: 700;
+    color: #e0e0e0;
+}
+.dealing-stat-lbl {
+    display: block;
+    font-size: 0.7em;
+    font-weight: 500;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 2px;
+}
+.dealing-buyin-note {
+    font-size: 0.8em;
+    color: #888;
+    margin-bottom: 12px;
+}
+.dealing-table .dealing-mean-cell {
+    font-weight: 700;
+    color: #e0e0e0;
+    width: 90px;
+}
+.dealing-table .dealing-bar-cell {
+    width: 60%;
+    min-width: 280px;
+}
+.rank-bar {
+    position: relative;
+    height: 10px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 5px;
+    margin-bottom: 4px;
+}
+.rank-bar-range {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: linear-gradient(90deg, rgba(108,99,255,0.4), rgba(108,99,255,0.7));
+    border-radius: 5px;
+}
+.rank-bar-median {
+    position: absolute;
+    top: -2px;
+    width: 4px;
+    height: 14px;
+    background: #fff;
+    border-radius: 2px;
+    transform: translateX(-2px);
+    box-shadow: 0 0 4px rgba(255,255,255,0.6);
+}
+.dealing-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72em;
+    color: #888;
+}
+
 /* Responsive */
 @media (max-width: 800px) {
     .report-header, .tab-content { padding-left: 16px; padding-right: 16px; }
     .tab-bar { padding: 0 16px; }
     .rankings { font-size: 0.9em; }
     .header-stats { gap: 16px; }
+    .dealing-floor-grid { grid-template-columns: 1fr; }
 }
 """
 
@@ -727,11 +816,14 @@ def _build_header(sets_info, total_packs, digit_result, spot_cost=0, total_break
 """
 
 
-def _build_tabs():
-    return """
+def _build_tabs(include_dealing=False):
+    dealing_tab = ('<button class="tab" data-tab="dealing-tab">Dealing Hits</button>'
+                   if include_dealing else "")
+    return f"""
 <div class="tab-bar">
     <button class="tab active" data-tab="digit-tab">Digit Break</button>
     <button class="tab" data-tab="hybrid-tab">Hybrid Break</button>
+    {dealing_tab}
 </div>
 """
 
@@ -957,6 +1049,175 @@ def _build_combined_outlook(colors, overflow_digits, spot_cost=0):
         </tr></thead>
         <tbody>{table_rows}</tbody>
     </table>
+"""
+
+
+def _build_dealing_tab(result, spot_cost=0):
+    """Build the Dealing Hits tab: floor stats, per-rank distribution, anchors."""
+    summary = result["summary"]
+    floor = result["floor"]
+    ceiling = result["ceiling"]
+    ranks = result["ranks"]
+    anchors = result["anchors"]
+    has_cost = spot_cost > 0
+    n_trials = result["n_trials"]
+
+    # Pool stat cards
+    pool_cards = f"""
+    <div class="pool-stats">
+        <div class="pool-stat">
+            <div class="val">{_fmt_price(summary['mean_total'])}</div>
+            <div class="lbl">Total Expected Pool</div>
+        </div>
+        <div class="pool-stat">
+            <div class="val">{_fmt_price(summary['mean_per_spot'])}</div>
+            <div class="lbl">Mean per Spot</div>
+        </div>
+        <div class="pool-stat">
+            <div class="val">{_fmt_price(summary['mean_flatness'])}</div>
+            <div class="lbl">Avg Flatness (σ)</div>
+        </div>"""
+    if has_cost:
+        clear_pct = (summary["prob_all_clear"] or 0) * 100
+        runaway_pct = (summary["prob_runaway"] or 0) * 100
+        clear_color = "#27ae60" if clear_pct >= 50 else "#e74c3c"
+        pool_cards += f"""
+        <div class="pool-stat">
+            <div class="val" style="color:{clear_color}">{clear_pct:.1f}%</div>
+            <div class="lbl">P(all spots ≥ buy-in)</div>
+        </div>
+        <div class="pool-stat">
+            <div class="val">{runaway_pct:.1f}%</div>
+            <div class="lbl">P(top spot ≥ 2× buy-in)</div>
+        </div>"""
+    pool_cards += "</div>"
+
+    # Floor / ceiling summary
+    floor_html = f"""
+    <div class="dealing-floor-grid">
+        <div class="dealing-stat-card">
+            <div class="dealing-stat-title">Floor — worst spot per trial</div>
+            <div class="dealing-stat-row">
+                <div><span class="dealing-stat-lbl">P10</span>{_fmt_price(floor['p10'])}</div>
+                <div><span class="dealing-stat-lbl">Median</span>{_fmt_price(floor['p50'])}</div>
+                <div><span class="dealing-stat-lbl">P90</span>{_fmt_price(floor['p90'])}</div>
+                <div><span class="dealing-stat-lbl">Mean</span>{_fmt_price(floor['mean'])}</div>
+            </div>
+        </div>
+        <div class="dealing-stat-card">
+            <div class="dealing-stat-title">Ceiling — best spot per trial</div>
+            <div class="dealing-stat-row">
+                <div><span class="dealing-stat-lbl">P10</span>{_fmt_price(ceiling['p10'])}</div>
+                <div><span class="dealing-stat-lbl">Median</span>{_fmt_price(ceiling['p50'])}</div>
+                <div><span class="dealing-stat-lbl">P90</span>{_fmt_price(ceiling['p90'])}</div>
+                <div><span class="dealing-stat-lbl">Mean</span>{_fmt_price(ceiling['mean'])}</div>
+            </div>
+        </div>
+    </div>
+    """
+
+    # Per-rank distribution table — bar from P10 → P90 with median marker
+    max_p90 = max((r["p90"] for r in ranks), default=0)
+    cost_th = '<th>P(≥ buy-in)</th>' if has_cost else ""
+    rank_rows = ""
+    for r in ranks:
+        rank_cls = f"rank-{r['rank']}" if r["rank"] <= 3 else ""
+        # Bar visualization: span from P10 to P90, median marker
+        if max_p90 > 0:
+            left_pct = (r["p10"] / max_p90 * 100)
+            right_pct = (r["p90"] / max_p90 * 100)
+            mid_pct = (r["p50"] / max_p90 * 100)
+            width_pct = max(right_pct - left_pct, 0.5)
+        else:
+            left_pct = right_pct = mid_pct = 0
+            width_pct = 0
+        bar_html = (
+            f'<div class="rank-bar">'
+            f'<div class="rank-bar-range" style="left:{left_pct:.1f}%;width:{width_pct:.1f}%"></div>'
+            f'<div class="rank-bar-median" style="left:{mid_pct:.1f}%"></div>'
+            f'</div>'
+        )
+
+        cost_td = ""
+        if has_cost and r["prob_clear"] is not None:
+            pc = r["prob_clear"] * 100
+            cls = "profit" if pc >= 50 else "loss"
+            cost_td = f'<td class="cost-cell"><div class="cost-diff {cls}">{pc:.1f}%</div></td>'
+
+        rank_rows += f"""
+        <tr class="{rank_cls}">
+            <td class="rank-cell">{r['rank']}</td>
+            <td class="dealing-mean-cell">{_fmt_price(r['mean'])}</td>
+            <td class="dealing-bar-cell">
+                {bar_html}
+                <div class="dealing-bar-labels">
+                    <span>P10 {_fmt_price(r['p10'])}</span>
+                    <span>Med {_fmt_price(r['p50'])}</span>
+                    <span>P90 {_fmt_price(r['p90'])}</span>
+                </div>
+            </td>
+            {cost_td}
+        </tr>"""
+
+    # Anchor cards
+    anchor_rows = ""
+    for i, hit in enumerate(anchors[:12], 1):
+        ev = hit["_price"] * hit["_expected_pulls"]
+        rank_cls = f"rank-{i}" if i <= 3 else ""
+        anchor_rows += f"""
+        <tr class="{rank_cls}">
+            <td class="rank-cell">{i}</td>
+            <td>{_card_hover_span(hit, show_ev=False)}</td>
+            <td>{_fmt_price(hit['_price'])}</td>
+            <td>{hit['_expected_pulls']:.3f}</td>
+            <td>{_fmt_price(ev)}</td>
+        </tr>"""
+
+    buy_in_marker = ""
+    if has_cost:
+        # Vertical reference line at buy-in (for context on per-rank bars)
+        if max_p90 > 0:
+            marker_pct = min(100, spot_cost / max_p90 * 100)
+            buy_in_marker = (
+                f'<div class="dealing-buyin-note">'
+                f'Vertical bars on the chart represent the P10→P90 range; '
+                f'the dot is the median for that rank. Buy-in: {_fmt_price(spot_cost)}.'
+                f'</div>'
+            )
+
+    return f"""
+<div class="tab-content" id="dealing-tab">
+    <div class="section-title">Dealing Hits — Simulated Outcome</div>
+    <div class="section-subtitle">
+        10-spot break with greedy load-balancing distribution.
+        {n_trials:,} Monte Carlo trials. Each spot has identical expected value;
+        the interesting question is how flat the floor lands.
+    </div>
+    {pool_cards}
+
+    <div class="section-title" style="margin-top:28px">Floor & Ceiling</div>
+    <div class="section-subtitle">Min and max spot value across each trial — wider spread means more swingy outcomes</div>
+    {floor_html}
+
+    <div class="section-title" style="margin-top:28px">Per-Rank Distribution</div>
+    <div class="section-subtitle">Spots ranked best (1) to worst (10) within each trial. Range bars show P10 → P90, dot marks the median.</div>
+    {buy_in_marker}
+    <table class="rankings dealing-table">
+        <thead><tr>
+            <th>Rank</th><th>Mean</th><th>Distribution (P10 → P90, median dot)</th>{cost_th}
+        </tr></thead>
+        <tbody>{rank_rows}</tbody>
+    </table>
+
+    <div class="section-title" style="margin-top:36px">Top Anchor Cards</div>
+    <div class="section-subtitle">Cards most likely to anchor a spot — ranked by expected EV contribution (price × expected pulls across the break)</div>
+    <table class="rankings">
+        <thead><tr>
+            <th>#</th><th>Card</th><th>Price</th><th>E[pulls]</th><th>Expected EV</th>
+        </tr></thead>
+        <tbody>{anchor_rows}</tbody>
+    </table>
+</div>
 """
 
 

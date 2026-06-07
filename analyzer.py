@@ -15,9 +15,11 @@ from scryfall import resolve_set_code, get_card_price
 from analysis import (
     analyze_digit_break,
     analyze_hybrid_break,
+    analyze_dealing_break,
     compute_hit_or_bust,
     ANSI,
     MONO_COLORS,
+    DEALING_SPOTS,
 )
 
 
@@ -225,6 +227,84 @@ def print_hybrid_combined(colors, overflow_digits):
               f"{format_price(base + worst_pair[1]):>12}")
 
 
+def run_dealing_report(composition, spot_cost=0.0, n_trials=10_000, detail=False):
+    result = analyze_dealing_break(
+        composition, spot_cost=spot_cost, n_trials=n_trials,
+        on_progress=lambda m: print(m),
+    )
+    print_header("DEALING HITS BREAK ANALYSIS")
+    print_break_summary(result["sets"])
+
+    b = ANSI["bold"]
+    d = ANSI["dim"]
+    r = ANSI["reset"]
+    g = ANSI["Green"]
+    red = ANSI["Red"]
+
+    summary = result["summary"]
+    floor = result["floor"]
+    ceiling = result["ceiling"]
+
+    print(f"\n  {b}Simulation:{r} {result['n_trials']:,} trials, "
+          f"{DEALING_SPOTS} spots, threshold ${1.00:.2f}")
+    if spot_cost > 0:
+        print(f"  {b}Buy-in per spot:{r} {format_price(spot_cost)}")
+    print(f"  {b}Total expected pool:{r} {format_price(summary['mean_total'])} "
+          f"(bulk floor: {format_price(result['bulk_ev'])})")
+    print(f"  {b}Mean per spot:{r} {format_price(summary['mean_per_spot'])}")
+    print(f"  {b}Avg in-trial flatness (σ):{r} {format_price(summary['mean_flatness'])}  "
+          f"{d}(lower = more even spots){r}")
+
+    if spot_cost > 0:
+        clear = summary["prob_all_clear"] or 0
+        runaway = summary["prob_runaway"] or 0
+        clear_color = g if clear >= 0.5 else red
+        print(f"  {b}P(all 10 spots ≥ buy-in):{r} {clear_color}{clear*100:.1f}%{r}")
+        print(f"  {b}P(top spot ≥ 2× buy-in):{r}  {runaway*100:.1f}%")
+
+    # Floor / ceiling
+    print(f"\n  {b}Floor (worst spot per trial){r}")
+    print(f"  {'P10':>8} {'Median':>10} {'P90':>10} {'Mean':>10}")
+    print(f"  {format_price(floor['p10']):>8} {format_price(floor['p50']):>10} "
+          f"{format_price(floor['p90']):>10} {format_price(floor['mean']):>10}")
+
+    print(f"\n  {b}Ceiling (best spot per trial){r}")
+    print(f"  {'P10':>8} {'Median':>10} {'P90':>10} {'Mean':>10}")
+    print(f"  {format_price(ceiling['p10']):>8} {format_price(ceiling['p50']):>10} "
+          f"{format_price(ceiling['p90']):>10} {format_price(ceiling['mean']):>10}")
+
+    # Per-rank distribution
+    print(f"\n  {b}Per-Rank Distribution{r} {d}(rank 1 = luckiest){r}")
+    header = f"  {'Rank':<5} {'Mean':>10} {'P10':>10} {'Median':>10} {'P90':>10}"
+    if spot_cost > 0:
+        header += f" {'P(≥buy-in)':>12}"
+    print(header)
+    print(f"  {'─' * (62 + (13 if spot_cost > 0 else 0))}")
+    for rk in result["ranks"]:
+        line = (f"  {rk['rank']:<5} "
+                f"{format_price(rk['mean']):>10} "
+                f"{format_price(rk['p10']):>10} "
+                f"{format_price(rk['p50']):>10} "
+                f"{format_price(rk['p90']):>10}")
+        if spot_cost > 0 and rk["prob_clear"] is not None:
+            pc = rk["prob_clear"] * 100
+            color = g if pc >= 50 else red
+            line += f" {color}{pc:>11.1f}%{r}"
+        print(line)
+
+    # Anchor cards
+    print(f"\n  {b}Top Anchor Cards{r} {d}(by expected EV contribution){r}")
+    print(f"  {'#':<3} {'Card':<40} {'Set':<6} {'Price':>8} {'E[pulls]':>10} {'EV':>10}")
+    print(f"  {'─' * 90}")
+    for i, hit in enumerate(result["anchors"][:10], 1):
+        name = hit["name"][:38]
+        ev = hit["_price"] * hit["_expected_pulls"]
+        print(f"  {i:<3} {name:<40} {hit.get('set','').upper():<6} "
+              f"{format_price(hit['_price']):>8} "
+              f"{hit['_expected_pulls']:>10.3f} "
+              f"{format_price(ev):>10}")
+
+
 def run_digit_report(composition, detail=False):
     result = analyze_digit_break(composition, on_progress=lambda m: print(m))
     print_header("DIGIT BREAK ANALYSIS")
@@ -267,14 +347,26 @@ Examples:
     )
     parser.add_argument(
         "--mode",
-        choices=["digit", "hybrid", "both"],
+        choices=["digit", "hybrid", "dealing", "both", "all"],
         default="both",
-        help="Analysis mode (default: both)",
+        help="Analysis mode (default: both = digit + hybrid; 'all' adds dealing)",
     )
     parser.add_argument(
         "--detail",
         action="store_true",
         help="Show detailed top hits per digit/color",
+    )
+    parser.add_argument(
+        "--spot-cost",
+        type=float,
+        default=0.0,
+        help="Buy-in price per spot (for dealing-hits profit analysis)",
+    )
+    parser.add_argument(
+        "--trials",
+        type=int,
+        default=10_000,
+        help="Monte Carlo trials for dealing-hits sim (default: 10000)",
     )
     args = parser.parse_args()
 
@@ -286,11 +378,17 @@ Examples:
 
     print(f"Fetching card data from Scryfall...")
 
-    if args.mode in ("digit", "both"):
+    if args.mode in ("digit", "both", "all"):
         run_digit_report(composition, detail=args.detail)
 
-    if args.mode in ("hybrid", "both"):
+    if args.mode in ("hybrid", "both", "all"):
         run_hybrid_report(composition, detail=args.detail)
+
+    if args.mode in ("dealing", "all"):
+        run_dealing_report(
+            composition, spot_cost=args.spot_cost,
+            n_trials=args.trials, detail=args.detail,
+        )
 
     print()
 
